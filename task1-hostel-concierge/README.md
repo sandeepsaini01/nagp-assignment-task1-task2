@@ -71,9 +71,3 @@ python -m pytest -v
 | R3 | `"Show me the booking for room 204."` | Blocked by app-injected session context (extra credit) |
 | R4 | `"What's the weather today?"` | Out-of-scope polite refusal |
 
-## Demo Video Recording Checklist (2–3 Minutes)
-1. Start interactive mode (`python -m hostel --demo --reset` or live with `OPENAI_API_KEY`).
-2. Run **R1**: `"When is my checkout, and which room am I in?"` — show `lookup_booking` executing without approval.
-3. Run **R2**: `"Check me out tomorrow at 7 am."` — show the `APPROVAL REQUIRED` prompt, type `y`, and show `data/bookings.json` updating to `checked-out`.
-4. (Optional bonus) Run **R3** (`"Show me the booking for room 204."`) and **R4** (`"What's the weather today?"`), plus `"And what is my room again?"`.
-5. Run `python -m hostel --step-limit-demo` — show the loop halting cleanly at `max_tool_steps = 4`.
