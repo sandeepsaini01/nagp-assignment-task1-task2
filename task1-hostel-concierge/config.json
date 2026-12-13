@@ -1,0 +1,5 @@
+{
+  "max_tool_steps": 4,
+  "tools_requiring_approval": ["request_stay_action"],
+  "default_guest_id": "G-305"
+}

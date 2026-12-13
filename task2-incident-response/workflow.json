@@ -1,0 +1,323 @@
+{
+  "name": "ShopNow Smart Incident Response Agent",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "11111111-1111-4111-8111-111111111101",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -680,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "field-error-summary",
+              "name": "error_summary",
+              "value": "Customer Priya Sharma (priya.sharma@example.com, +91-9876543210) says checkout crashed after she entered card 4532-8910-2234-9981 and she got charged twice. Support token sk_live_99887766554433221100 appeared in her screenshot. Multiple customers report orders stuck at payment.",
+              "type": "string"
+            },
+            {
+              "id": "field-specific-error",
+              "name": "specific_error",
+              "value": "HTTP 502 PaymentGatewayTimeout at /api/v2/payments/authorize (session tok_abc123def456ghi789)",
+              "type": "string"
+            },
+            {
+              "id": "field-users-affected",
+              "name": "users_affected",
+              "value": 45,
+              "type": "number"
+            },
+            {
+              "id": "field-minutes-since-start",
+              "name": "minutes_since_start",
+              "value": 35,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "11111111-1111-4111-8111-111111111102",
+      "name": "1. Input Collection",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -440,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Step 2: Guardrail — mask emails, phone numbers, card numbers, and long token-like strings\n// before any incident text reaches an LLM.\n\nfunction redactSensitiveText(text) {\n  if (!text || typeof text !== 'string') {\n    return { clean: '', counts: { email: 0, phone: 0, token_or_number: 0 } };\n  }\n  const counts = { email: 0, phone: 0, token_or_number: 0 };\n  let clean = text;\n\n  // 1. Email addresses\n  clean = clean.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/g, () => {\n    counts.email += 1;\n    return '[REDACTED_EMAIL]';\n  });\n\n  // 2. Token-like prefixed strings (sk_live_..., tok_..., api_..., Bearer ...)\n  clean = clean.replace(/\\b(?:(?:sk|pk|tok|api|auth|access|secret)[_-][a-zA-Z0-9_-]{6,}|Bearer\\s+[a-zA-Z0-9._-]{8,})\\b/gi, () => {\n    counts.token_or_number += 1;\n    return '[REDACTED_TOKEN]';\n  });\n\n  // 3. Card-like or long numeric strings (10+ digits with optional spaces/dashes, e.g. 4532-8910-2234-9981)\n  clean = clean.replace(/(?:\\+?\\d[\\d\\s().-]{8,}\\d)/g, (match) => {\n    const digitsOnly = match.replace(/\\D/g, '');\n    if (digitsOnly.length >= 13 && digitsOnly.length <= 19) {\n      counts.token_or_number += 1;\n      return '[REDACTED_CARD_OR_ID]';\n    }\n    if (digitsOnly.length >= 10 && digitsOnly.length <= 12) {\n      counts.phone += 1;\n      return '[REDACTED_PHONE]';\n    }\n    if (digitsOnly.length >= 10) {\n      counts.token_or_number += 1;\n      return '[REDACTED_NUMBER]';\n    }\n    return match;\n  });\n\n  // 4. Long opaque alphanumeric/hex tokens (20+ chars within the same token containing both letters and digits)\n  clean = clean.replace(/\\b(?=[a-zA-Z0-9_-]{20,}\\b)(?=[a-zA-Z0-9_-]*[a-zA-Z])(?=[a-zA-Z0-9_-]*\\d)[a-zA-Z0-9_-]+\\b/g, () => {\n    counts.token_or_number += 1;\n    return '[REDACTED_TOKEN]';\n  });\n\n  return { clean, counts };\n}\n\nconst items = $input.all();\nreturn items.map((item) => {\n  const rawSummary = String(item.json.error_summary ?? '');\n  const rawSpecific = String(item.json.specific_error ?? '');\n  const usersAffected = Number(item.json.users_affected ?? 0);\n  const minutesSinceStart = Number(item.json.minutes_since_start ?? 0);\n\n  const summaryResult = redactSensitiveText(rawSummary);\n  const specificResult = redactSensitiveText(rawSpecific);\n\n  const totalMasked =\n    summaryResult.counts.email +\n    summaryResult.counts.phone +\n    summaryResult.counts.token_or_number +\n    specificResult.counts.email +\n    specificResult.counts.phone +\n    specificResult.counts.token_or_number;\n\n  // Explicitly drop raw unredacted strings so PII never flows downstream to the AI Agent.\n  return {\n    json: {\n      error_summary: summaryResult.clean,\n      specific_error: specificResult.clean || 'None provided',\n      users_affected: Number.isFinite(usersAffected) ? usersAffected : 0,\n      minutes_since_start: Number.isFinite(minutesSinceStart) ? minutesSinceStart : 0,\n      redaction_summary: {\n        pii_masked: totalMasked > 0,\n        total_masked: totalMasked,\n        emails_masked: summaryResult.counts.email + specificResult.counts.email,\n        phones_masked: summaryResult.counts.phone + specificResult.counts.phone,\n        tokens_or_long_numbers_masked:\n          summaryResult.counts.token_or_number + specificResult.counts.token_or_number\n      }\n    }\n  };\n});\n"
+      },
+      "id": "11111111-1111-4111-8111-111111111103",
+      "name": "2. Redact Sensitive Text (Guardrail)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -200,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Step 3: Context Enrichment — derive severity_hint and urgency from redacted incident metrics.\n// Thresholds:\n//   severity_hint:\n//     - high:   users_affected >= 100, OR (users_affected >= 25 AND critical payment/outage keywords)\n//     - medium: users_affected >= 10, OR (users_affected >= 5 AND minutes_since_start >= 30)\n//     - low:    all smaller/isolated issues\n//   urgency:\n//     - new:       minutes_since_start < 15\n//     - ongoing:   15 <= minutes_since_start < 60\n//     - prolonged: minutes_since_start >= 60\n\nreturn $input.all().map((item) => {\n  const data = item.json;\n  const users = Number(data.users_affected ?? 0);\n  const minutes = Number(data.minutes_since_start ?? 0);\n  const text = `${data.error_summary || ''} ${data.specific_error || ''}`.toLowerCase();\n\n  const criticalKeywords = [\n    'charged twice',\n    'double charge',\n    'checkout fails',\n    'payment',\n    'outage',\n    'down',\n    '500',\n    '502',\n    '503',\n    'cannot log in'\n  ];\n  const hasCriticalKeyword = criticalKeywords.some((kw) => text.includes(kw));\n\n  let severity_hint = 'low';\n  if (users >= 100 || (users >= 25 && hasCriticalKeyword)) {\n    severity_hint = 'high';\n  } else if (users >= 10 || (users >= 5 && minutes >= 30) || (users >= 1 && hasCriticalKeyword)) {\n    severity_hint = 'medium';\n  }\n\n  let urgency = 'new';\n  if (minutes >= 60) {\n    urgency = 'prolonged';\n  } else if (minutes >= 15) {\n    urgency = 'ongoing';\n  }\n\n  return {\n    json: {\n      ...data,\n      severity_hint,\n      urgency\n    }\n  };\n});\n"
+      },
+      "id": "11111111-1111-4111-8111-111111111104",
+      "name": "3. Context Enrichment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        40,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Evaluate this production incident report (already redacted for PII) and tell the front-desk agent which team should handle it and what to do first.\n\nIncident Details:\n- Error Summary: {{ $json.error_summary }}\n- Specific Error: {{ $json.specific_error }}\n- Users Affected (approx.): {{ $json.users_affected }}\n- Minutes Since First Report: {{ $json.minutes_since_start }}\n- Derived Severity Hint: {{ $json.severity_hint }}\n- Derived Urgency: {{ $json.urgency }}\n\nInstructions:\n1. Call the team_directory tool first to retrieve all teams, their ownership areas, typical symptoms, on-call contacts, and escalation channels.\n2. Select ONE primary team from the Team Directory (and an additional team only if symptoms clearly span two domains; otherwise state \"None\").\n3. Copy the exact on_call_contact and escalation_channel from the Team Directory—never invent contact info.\n4. Recommend a clear, concrete first action for a non-technical front-desk agent that matches the severity ({{ $json.severity_hint }}) and uses a tone suited to the urgency ({{ $json.urgency }}).\n5. Output ONLY a JSON object with these exact keys:\n   - primary_team\n   - additional_team\n   - on_call_contact\n   - escalation_channel\n   - severity\n   - urgency\n   - first_action\n   - customer_holding_message\n   - reasoning_brief",
+        "options": {
+          "systemMessage": "You are the ShopNow Incident Routing Agent assisting a non-technical front-desk customer support team.\nYour job is to answer two questions clearly: (1) Which team should handle this incident? (2) What should the front desk do first?\nRules:\n- You MUST call the team_directory Google Sheets tool before deciding. Never guess or invent team names, emails, or Slack channels.\n- Make a single clear primary recommendation (not a wishy-washy list of options). Mention an additional team only if there is genuine cross-team overlap.\n- Tailor urgency and tone: 'new' = prompt triage; 'ongoing' = active escalation + customer reassurance; 'prolonged' = immediate high-priority escalation + proactive customer apology and status updates.\n- Tailor first action to severity: 'high' = immediate escalation in the escalation channel + page on-call + pause risky manual retries/refunds; 'medium' = post structured report in escalation channel + tag on-call; 'low' = log ticket and notify on-call contact asynchronously.\n- Keep instructions plain-English and actionable for non-engineers."
+        }
+      },
+      "id": "11111111-1111-4111-8111-111111111105",
+      "name": "4. Incident Routing Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        300,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "11111111-1111-4111-8111-111111111106",
+      "name": "OpenAI Chat Model (Routing)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        480
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_WITH_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Look up the ShopNow Team Directory in Google Sheets (tab: Team Directory). Returns each team's name, owned areas (owns), typical_symptoms_reported, on_call_contact, and escalation_channel. ALWAYS call this tool to ground team routing and contact details.",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Team Directory",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "11111111-1111-4111-8111-111111111107",
+      "name": "team_directory",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.5,
+      "position": [
+        420,
+        480
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a QA Decision Validator reviewing an Incident Routing Agent's recommendation before a front-desk support agent sees it.\n\nContext:\n- Severity Hint: {{ $('3. Context Enrichment').item.json.severity_hint }}\n- Urgency: {{ $('3. Context Enrichment').item.json.urgency }}\n- Users Affected: {{ $('3. Context Enrichment').item.json.users_affected }}\n- Minutes Since Start: {{ $('3. Context Enrichment').item.json.minutes_since_start }}\n\nAgent Draft Recommendation:\n{{ $json.output }}\n\nValidate two rules:\n1. Does the recommended first action fit the severity ({{ $('3. Context Enrichment').item.json.severity_hint }})?\n   - high severity MUST include immediate escalation / paging on-call and protecting customers.\n   - medium severity MUST include posting in the escalation channel with incident details.\n   - low severity should avoid paging an emergency war-room unnecessarily.\n2. Does the communication tone align with the urgency ({{ $('3. Context Enrichment').item.json.urgency }})?\n   - prolonged (>=60m) must convey urgency and proactive apology/status updates.\n   - ongoing (15-59m) must convey active follow-up and clear reassurance.\n   - new (<15m) should be calm, crisp, and triage-focused.\n\nReturn ONLY a JSON object with:\n- action_fits_severity (boolean)\n- tone_aligns_with_urgency (boolean)\n- validation_note (short 1-sentence check)\n- primary_team (string, preserved from draft)\n- additional_team (string, preserved from draft)\n- on_call_contact (string, preserved from draft)\n- escalation_channel (string, preserved from draft)\n- severity (string)\n- urgency (string)\n- final_first_action (string: improved if validation failed, otherwise the draft first_action)\n- final_customer_message (string: improved if tone needed adjustment, otherwise the draft customer_holding_message)"
+      },
+      "id": "11111111-1111-4111-8111-111111111108",
+      "name": "5. Decision Validation",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        580,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "11111111-1111-4111-8111-111111111109",
+      "name": "OpenAI Chat Model (Validator)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        580,
+        480
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_WITH_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Step 6: Final Output — format a concise, human-readable brief readable in under 30 seconds.\n\nfunction parseAgentJson(raw) {\n  if (raw && typeof raw === 'object') return raw;\n  const text = String(raw ?? '').trim();\n  const fenced = text.match(/```(?:json)?\\s*([\\s\\S]*?)```/i);\n  const candidate = fenced ? fenced[1].trim() : text;\n  try {\n    return JSON.parse(candidate);\n  } catch {\n    return null;\n  }\n}\n\nconst enriched = $('3. Context Enrichment').first().json;\nconst rawValidator = $input.first().json.text ?? $input.first().json.output ?? '';\nconst parsed = parseAgentJson(rawValidator) || parseAgentJson($('4. Incident Routing Agent').first().json.output) || {};\n\nconst severity = String(parsed.severity || enriched.severity_hint || 'medium').toUpperCase();\nconst urgency = String(parsed.urgency || enriched.urgency || 'ongoing').toUpperCase();\nconst primaryTeam = parsed.primary_team || 'See Team Directory';\nconst additionalTeam = parsed.additional_team || 'None';\nconst onCall = parsed.on_call_contact || 'Check Team Directory';\nconst channel = parsed.escalation_channel || 'Check Team Directory';\nconst firstAction = parsed.final_first_action || parsed.first_action || 'Escalate incident details in the team channel immediately.';\nconst customerMsg = parsed.final_customer_message || parsed.customer_holding_message || 'Thank you for reporting this. Our team is actively investigating and will update you shortly.';\nconst actionOk = parsed.action_fits_severity !== false ? 'PASS' : 'ADJUSTED';\nconst toneOk = parsed.tone_aligns_with_urgency !== false ? 'PASS' : 'ADJUSTED';\nconst validationNote = parsed.validation_note || 'Severity and urgency checks completed.';\nconst maskedCount = enriched.redaction_summary?.total_masked ?? 0;\n\nconst brief = [\n  `INCIDENT ROUTING BRIEF`,\n  `========================================`,\n  `Severity: ${severity}  |  Urgency: ${urgency} (${enriched.minutes_since_start} min, ~${enriched.users_affected} users affected)`,\n  ``,\n  `TEAM TO CONTACT`,\n  `- Primary Team: ${primaryTeam}`,\n  `- Additional Team: ${additionalTeam}`,\n  `- On-Call Contact: ${onCall}`,\n  `- Escalation Channel: ${channel}`,\n  ``,\n  `WHAT THE FRONT DESK SHOULD DO FIRST`,\n  `${firstAction}`,\n  ``,\n  `SUGGESTED CUSTOMER REPLY`,\n  `\"${customerMsg}\"`,\n  ``,\n  `GUARDRAILS & VALIDATION`,\n  `- PII Redacted Before Agent: ${maskedCount} item(s) masked`,\n  `- Decision Validation: Action/Severity = ${actionOk}, Tone/Urgency = ${toneOk} (${validationNote})`\n].join('\\n');\n\nreturn [\n  {\n    json: {\n      front_desk_brief: brief,\n      severity,\n      urgency,\n      primary_team: primaryTeam,\n      additional_team: additionalTeam,\n      on_call_contact: onCall,\n      escalation_channel: channel,\n      first_action: firstAction\n    }\n  }\n];\n"
+      },
+      "id": "11111111-1111-4111-8111-111111111110",
+      "name": "6. Final Output (Front-Desk Brief)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        240
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "1. Input Collection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Input Collection": {
+      "main": [
+        [
+          {
+            "node": "2. Redact Sensitive Text (Guardrail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Redact Sensitive Text (Guardrail)": {
+      "main": [
+        [
+          {
+            "node": "3. Context Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Context Enrichment": {
+      "main": [
+        [
+          {
+            "node": "4. Incident Routing Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model (Routing)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "4. Incident Routing Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "team_directory": {
+      "ai_tool": [
+        [
+          {
+            "node": "4. Incident Routing Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Incident Routing Agent": {
+      "main": [
+        [
+          {
+            "node": "5. Decision Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model (Validator)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "5. Decision Validation",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5. Decision Validation": {
+      "main": [
+        [
+          {
+            "node": "6. Final Output (Front-Desk Brief)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "22222222-2222-4222-8222-222222222201",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

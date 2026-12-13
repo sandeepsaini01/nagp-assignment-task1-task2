@@ -1,0 +1,6 @@
+team,owns,typical_symptoms_reported,on_call_contact,escalation_channel
+Payments backend,"Payment processing, checkout, refunds","Checkout fails or shows an error at the payment step; card payments declined; customers charged twice; refund not received; order stuck at payment",payments-oncall@shopnow.example,#payments-oncall
+Catalog and search,"Product listings, search, recommendations","Search returns nothing or the wrong results; products missing or showing the wrong price or image; recommendations look broken",catalog-oncall@shopnow.example,#catalog-search
+Orders and fulfillment,"Order creation, order tracking, shipping labels, warehouse sync","Order confirmation email not sent; tracking status stuck or missing; order placed but missing from history; shipping rate error",orders-oncall@shopnow.example,#orders-oncall
+Accounts and auth,"Login, signup, password reset, session tokens","Customers cannot log in; password reset link fails; OTP not arriving; session keeps logging out; 401 or 403 account errors",auth-oncall@shopnow.example,#auth-identity
+Storefront web,"Website frontend, cart UI, mobile web layout","Page blank or frozen; Add to Cart button unresponsive; layout broken on mobile; JavaScript error banner on storefront",web-oncall@shopnow.example,#storefront-web

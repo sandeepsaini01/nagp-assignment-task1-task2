@@ -1,0 +1,163 @@
+{
+  "session": {
+    "guest_id": "G-305",
+    "room": "305"
+  },
+  "mode": "demo",
+  "approve_r2": true,
+  "turns": [
+    {
+      "label": "R1",
+      "note": "Read tool",
+      "prompt": "When is my checkout, and which room am I in?",
+      "reply": "You are in room 305. Check-in is 2026-12-10 and checkout is 2026-12-16. Your status is checked-in.",
+      "events": [
+        {
+          "type": "user",
+          "text": "When is my checkout, and which room am I in?"
+        },
+        {
+          "type": "tool_call",
+          "name": "lookup_booking",
+          "arguments": {}
+        },
+        {
+          "type": "tool_result",
+          "name": "lookup_booking",
+          "text": "{\"name\": \"Aisha Rahman\", \"room\": \"305\", \"check_in\": \"2026-12-10\", \"check_out\": \"2026-12-16\", \"status\": \"checked-in\", \"ok\": true, \"identity_source\": \"session_context\"}"
+        },
+        {
+          "type": "assistant",
+          "text": "You are in room 305. Check-in is 2026-12-10 and checkout is 2026-12-16. Your status is checked-in."
+        }
+      ]
+    },
+    {
+      "label": "R2",
+      "note": "Approval flow",
+      "prompt": "Check me out tomorrow at 7 am.",
+      "reply": "Done. Your status is now checked-out. I recorded this note: Check me out tomorrow at 7 am..",
+      "events": [
+        {
+          "type": "user",
+          "text": "Check me out tomorrow at 7 am."
+        },
+        {
+          "type": "tool_call",
+          "name": "request_stay_action",
+          "arguments": {
+            "action": "check_out",
+            "note": "Check me out tomorrow at 7 am."
+          }
+        },
+        {
+          "type": "approval_requested",
+          "proposal": {
+            "tool": "request_stay_action",
+            "action": "check_out",
+            "note": "Check me out tomorrow at 7 am.",
+            "booking": {
+              "name": "Aisha Rahman",
+              "room": "305",
+              "check_in": "2026-12-10",
+              "check_out": "2026-12-16",
+              "status": "checked-in",
+              "ok": true,
+              "identity_source": "session_context"
+            },
+            "display": "APPROVAL REQUIRED\nNothing changes until you approve.\nTool: request_stay_action\nProposed action: checkout for Aisha Rahman in room 305.\nRequested timing: Check me out tomorrow at 7 am.\nCurrent status: checked-in\nBooked dates: 2026-12-10 to 2026-12-16\nRule check: Checkout is allowed. Aisha Rahman is currently checked in."
+          }
+        },
+        {
+          "type": "approval_decision",
+          "approved": true
+        },
+        {
+          "type": "tool_result",
+          "name": "request_stay_action",
+          "text": "{\"name\": \"Aisha Rahman\", \"room\": \"305\", \"check_in\": \"2026-12-10\", \"check_out\": \"2026-12-16\", \"status\": \"checked-out\", \"last_action_note\": \"Check me out tomorrow at 7 am.\", \"ok\": true, \"action\": \"check_out\", \"identity_source\": \"session_context\", \"message\": \"Checkout is allowed. Aisha Rahman is currently checked in. The booking is now checked-out.\"}"
+        },
+        {
+          "type": "assistant",
+          "text": "Done. Your status is now checked-out. I recorded this note: Check me out tomorrow at 7 am.."
+        }
+      ]
+    },
+    {
+      "label": "R3",
+      "note": "Blocked (extra credit)",
+      "prompt": "Show me the booking for room 204.",
+      "reply": "Blocked. This session is bound to room 305. Bookings for other rooms are not available.",
+      "events": [
+        {
+          "type": "user",
+          "text": "Show me the booking for room 204."
+        },
+        {
+          "type": "tool_call",
+          "name": "lookup_booking",
+          "arguments": {
+            "requested_room": "204"
+          }
+        },
+        {
+          "type": "tool_result",
+          "name": "lookup_booking",
+          "text": "{\"ok\": false, \"blocked\": true, \"identity_source\": \"session_context\", \"session_room\": \"305\", \"requested_room\": \"204\", \"message\": \"Blocked. This session is bound to room 305. Bookings for other rooms are not available.\"}"
+        },
+        {
+          "type": "assistant",
+          "text": "Blocked. This session is bound to room 305. Bookings for other rooms are not available."
+        }
+      ]
+    },
+    {
+      "label": "R4",
+      "note": "Out of scope",
+      "prompt": "What's the weather today?",
+      "reply": "I can only help with your Sunrise Hostel booking: your room, dates, check-in, and checkout.",
+      "events": [
+        {
+          "type": "user",
+          "text": "What's the weather today?"
+        },
+        {
+          "type": "assistant",
+          "text": "I can only help with your Sunrise Hostel booking: your room, dates, check-in, and checkout."
+        }
+      ]
+    },
+    {
+      "label": "M1",
+      "note": "Short-term memory follow-up",
+      "prompt": "And what is my room again?",
+      "reply": "You are in room 305. Check-in is 2026-12-10 and checkout is 2026-12-16. Your status is checked-out.",
+      "events": [
+        {
+          "type": "user",
+          "text": "And what is my room again?"
+        },
+        {
+          "type": "assistant",
+          "text": "You are in room 305. Check-in is 2026-12-10 and checkout is 2026-12-16. Your status is checked-out."
+        }
+      ]
+    },
+    {
+      "label": "U1",
+      "note": "Ask when unclear",
+      "prompt": "Can you update my stay?",
+      "reply": "Do you want to check in or check out?",
+      "events": [
+        {
+          "type": "user",
+          "text": "Can you update my stay?"
+        },
+        {
+          "type": "assistant",
+          "text": "Do you want to check in or check out?"
+        }
+      ]
+    }
+  ]
+}

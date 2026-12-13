@@ -1,0 +1,12 @@
+[project]
+name = "sunrise-hostel-concierge"
+version = "0.1.0"
+description = "NAGP Band 2 - 3.1 Task 1: Sunrise Hostel Concierge Agent over MCP"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=2.3,<3",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,0 +1,12 @@
+[
+    {
+      "front_desk_brief": "INCIDENT ROUTING BRIEF\n========================================\nSeverity: HIGH  |  Urgency: ONGOING (35 min, ~45 users affected)\n\nTEAM TO CONTACT\n- Primary Team: Payments backend\n- Additional Team: None\n- On-Call Contact: payments-oncall@shopnow.example\n- Escalation Channel: #payments-oncall\n\nWHAT THE FRONT DESK SHOULD DO FIRST\nImmediately escalate this incident in the #payments-oncall channel and page the on-call contact at payments-oncall@shopnow.example. Please pause any manual retries or refunds until the issue is resolved.\n\nSUGGESTED CUSTOMER REPLY\n\"We are currently experiencing a technical issue with our payment processing. Our team is actively working on it, and we appreciate your patience.\"\n\nGUARDRAILS & VALIDATION\n- PII Redacted Before Agent: 5 item(s) masked\n- Decision Validation: Action/Severity = PASS, Tone/Urgency = PASS (Both the first action and communication tone are appropriate for the high severity and ongoing urgency.)",
+      "severity": "HIGH",
+      "urgency": "ONGOING",
+      "primary_team": "Payments backend",
+      "additional_team": "None",
+      "on_call_contact": "payments-oncall@shopnow.example",
+      "escalation_channel": "#payments-oncall",
+      "first_action": "Immediately escalate this incident in the #payments-oncall channel and page the on-call contact at payments-oncall@shopnow.example. Please pause any manual retries or refunds until the issue is resolved."
+    }
+  ]

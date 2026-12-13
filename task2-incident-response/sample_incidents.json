@@ -1,0 +1,30 @@
+[
+  {
+    "name": "Payment double-charge with PII (recommended demo case)",
+    "error_summary": "Customer Priya Sharma (priya.sharma@example.com, +91-9876543210) says checkout crashed after she entered card 4532-8910-2234-9981 and she got charged twice. Support token sk_live_99887766554433221100 was in her screenshot. At least 45 customers are reporting the same issue.",
+    "specific_error": "HTTP 502 PaymentGatewayTimeout at /api/v2/payments/authorize (trace_id=tok_abc123def456ghi789)",
+    "users_affected": 45,
+    "minutes_since_start": 35
+  },
+  {
+    "name": "Search returning zero results (prolonged high-severity)",
+    "error_summary": "Customers across mobile and web say typing any product name in the search bar returns '0 items found' even for top sellers.",
+    "specific_error": "SearchIndexUnavailable: empty result set from catalog cluster",
+    "users_affected": 250,
+    "minutes_since_start": 75
+  },
+  {
+    "name": "Login OTP failure (new medium-severity)",
+    "error_summary": "Several users report they cannot log in because password reset and OTP codes never arrive. One customer reported from support@vendor-test.org.",
+    "specific_error": "401 Invalid or expired verification session",
+    "users_affected": 18,
+    "minutes_since_start": 8
+  },
+  {
+    "name": "Minor product image mismatch (low-severity)",
+    "error_summary": "Two customers noticed the thumbnail image on a winter jacket listing shows the wrong color.",
+    "specific_error": "",
+    "users_affected": 2,
+    "minutes_since_start": 10
+  }
+]

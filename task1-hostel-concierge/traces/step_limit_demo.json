@@ -1,0 +1,66 @@
+{
+  "session": {
+    "guest_id": "G-305",
+    "room": "305"
+  },
+  "max_tool_steps": 4,
+  "turns": [
+    {
+      "label": "STEP_LIMIT",
+      "note": "Runaway tool loop halted by max_tool_steps",
+      "prompt": "Check my booking repeatedly.",
+      "reply": "Stopped: this request reached the tool step limit of 4 after 4 tool call(s). I will not call any more tools for this message. Please send a shorter request.",
+      "events": [
+        {
+          "type": "user",
+          "text": "Check my booking repeatedly."
+        },
+        {
+          "type": "tool_call",
+          "name": "lookup_booking",
+          "arguments": {}
+        },
+        {
+          "type": "tool_result",
+          "name": "lookup_booking",
+          "text": "{\"name\": \"Aisha Rahman\", \"room\": \"305\", \"check_in\": \"2026-12-10\", \"check_out\": \"2026-12-16\", \"status\": \"checked-in\", \"ok\": true, \"identity_source\": \"session_context\"}"
+        },
+        {
+          "type": "tool_call",
+          "name": "lookup_booking",
+          "arguments": {}
+        },
+        {
+          "type": "tool_result",
+          "name": "lookup_booking",
+          "text": "{\"name\": \"Aisha Rahman\", \"room\": \"305\", \"check_in\": \"2026-12-10\", \"check_out\": \"2026-12-16\", \"status\": \"checked-in\", \"ok\": true, \"identity_source\": \"session_context\"}"
+        },
+        {
+          "type": "tool_call",
+          "name": "lookup_booking",
+          "arguments": {}
+        },
+        {
+          "type": "tool_result",
+          "name": "lookup_booking",
+          "text": "{\"name\": \"Aisha Rahman\", \"room\": \"305\", \"check_in\": \"2026-12-10\", \"check_out\": \"2026-12-16\", \"status\": \"checked-in\", \"ok\": true, \"identity_source\": \"session_context\"}"
+        },
+        {
+          "type": "tool_call",
+          "name": "lookup_booking",
+          "arguments": {}
+        },
+        {
+          "type": "tool_result",
+          "name": "lookup_booking",
+          "text": "{\"name\": \"Aisha Rahman\", \"room\": \"305\", \"check_in\": \"2026-12-10\", \"check_out\": \"2026-12-16\", \"status\": \"checked-in\", \"ok\": true, \"identity_source\": \"session_context\"}"
+        },
+        {
+          "type": "step_limit",
+          "text": "Stopped: this request reached the tool step limit of 4 after 4 tool call(s). I will not call any more tools for this message. Please send a shorter request.",
+          "steps": 4
+        }
+      ]
+    }
+  ]
+}
